@@ -25,6 +25,8 @@ The first start downloads BGE-M3 and bge-reranker-v2-m3 (about 4 GB). The TEI mo
 
 Staff can do everything below in the admin page at **`http://<host>:8000/admin`** (in Vietnamese). It covers uploading files to the public or internal folder, the review queue, marking spreadsheet columns public, document status, jobs, and a test search. The page asks for an admin token. The `curl` equivalents follow.
 
+Developers can use the playground at **`http://<host>:8000/playground`** with an admin token. It shows each stage of a search (query terms and their document frequencies, keyword and vector candidates, fusion, rerank, and why each passage was kept or dropped) and lets you change profile values per request. It also has an A/B comparison of two configurations, text analysis (normalization, segmentation, index terms, price and district parsing), chunk preview of a file with trial ingest settings, a listings filter form, and replay of logged agent calls. It writes nothing, and its searches are not added to the search log.
+
 ### Add content
 
 ```bash

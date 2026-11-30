@@ -20,7 +20,7 @@ from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fastrag import __version__, metrics
-from fastrag.api import admin_routes, retrieval_routes
+from fastrag.api import admin_routes, playground_routes, retrieval_routes
 from fastrag.config import get_settings
 from fastrag.db.engine import dispose_engine, get_sessionmaker
 from fastrag.log import configure_logging, log_event, trace_id_var
@@ -136,21 +136,27 @@ def create_app(services: Services | None = None) -> FastAPI:
         ok = checks.get("database") == "ok"
         return JSONResponse({"status": "ok" if ok else "unavailable", "checks": checks}, status_code=200 if ok else 503)
 
-    admin_page = (Path(__file__).parent / "static" / "admin.html").read_text(encoding="utf-8")
+    static = Path(__file__).parent / "static"
+    admin_page = (static / "admin.html").read_text(encoding="utf-8")
+    playground_page = (static / "playground.html").read_text(encoding="utf-8")
+    page_headers = {
+        "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+        "frame-ancestors 'none'",
+        "X-Content-Type-Options": "nosniff",
+        "Referrer-Policy": "no-referrer",
+    }
 
     @app.get("/admin", include_in_schema=False)
     async def admin_ui() -> HTMLResponse:
         """Admin page for non-technical staff. It only calls the admin API with
         the token the user types in; the page itself holds no data."""
-        return HTMLResponse(
-            admin_page,
-            headers={
-                "Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-                "frame-ancestors 'none'",
-                "X-Content-Type-Options": "nosniff",
-                "Referrer-Policy": "no-referrer",
-            },
-        )
+        return HTMLResponse(admin_page, headers=page_headers)
+
+    @app.get("/playground", include_in_schema=False)
+    async def playground_ui() -> HTMLResponse:
+        """Developer playground: pipeline trace, A/B comparison, text analysis,
+        chunk preview and listings filters. Calls the admin API only."""
+        return HTMLResponse(playground_page, headers=page_headers)
 
     @app.get("/favicon.ico", include_in_schema=False)
     async def favicon() -> Response:
@@ -178,5 +184,6 @@ def create_app(services: Services | None = None) -> FastAPI:
 
     app.include_router(retrieval_routes.router)
     app.include_router(admin_routes.router)
+    app.include_router(playground_routes.router)
     app.include_router(admin_routes.hooks)
     return app

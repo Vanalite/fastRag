@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fastRag Playground</title>
+<style>
+  :root {
+    --bg:#f5f6f8; --panel:#fff; --ink:#1b2129; --muted:#66717f; --line:#dde1e6; --soft:#eef1f4;
+    --accent:#2563eb; --accent-soft:#e6eefc; --ok:#15803d; --ok-soft:#e5f4ea; --warn:#b45309; --warn-soft:#fbf0e2;
+    --bad:#b91c1c; --bad-soft:#fbe7e7; --kw:#7c3aed; --vec:#0891b2; --rr:#2563eb;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#0f1318; --panel:#171c23; --ink:#e3e7ec; --muted:#8d98a6; --line:#2a313b; --soft:#1f262f;
+      --accent:#6c9cff; --accent-soft:#1c2a44; --ok:#4ade80; --ok-soft:#173023; --warn:#f0a94b; --warn-soft:#33270f;
+      --bad:#f87171; --bad-soft:#3a1a1a; --kw:#b197fc; --vec:#4fc4dd; --rr:#6c9cff;
+    }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; gap:14px; align-items:center; padding:10px 18px; background:var(--panel); border-bottom:1px solid var(--line); flex-wrap:wrap; position:sticky; top:0; z-index:5; }
+  header h1 { font-size:16px; margin:0; white-space:nowrap; } header h1 span { color:var(--muted); font-weight:500; }
+  nav { display:flex; gap:2px; flex-wrap:wrap; }
+  nav button { background:none; border:0; padding:6px 10px; border-radius:6px; cursor:pointer; color:var(--muted); font:inherit; }
+  nav button.on { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  .auth { margin-left:auto; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  main { padding:16px 18px 40px; max-width:1500px; margin:0 auto; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:14px; min-width:0; }
+  h2 { font-size:14px; margin:0 0 10px; } h3 { font-size:13px; margin:14px 0 6px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  label { display:block; font-size:12px; color:var(--muted); margin:10px 0 3px; }
+  input, select, textarea { font:inherit; color:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--panel); width:100%; }
+  input[type=checkbox] { width:auto; margin:0 4px 0 0; }
+  textarea { resize:vertical; } textarea.code, .mono { font-family:var(--mono); font-size:12.5px; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .btn { border:1px solid var(--line); background:var(--panel); border-radius:6px; padding:5px 10px; }
+  .btn:hover { background:var(--soft); }
+  .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); padding:7px 14px; font-weight:600; }
+  .btn.primary:disabled { opacity:.6; cursor:progress; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .grow { flex:1; }
+  .muted { color:var(--muted); } .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .split { display:grid; grid-template-columns:minmax(260px, 330px) minmax(0, 1fr); gap:14px; align-items:start; }
+  .cols2 { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; align-items:start; }
+  @media (max-width: 900px) { .split, .cols2 { grid-template-columns:minmax(0, 1fr); } }
+  .checks { display:flex; flex-wrap:wrap; gap:4px 12px; } .checks label { display:flex; align-items:center; margin:0; color:var(--ink); font-size:13px; }
+  details > summary { cursor:pointer; color:var(--muted); font-size:12px; margin-top:10px; user-select:none; }
+  .knobs { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0 8px; }
+  .knobs label { margin-top:6px; font-family:var(--mono); font-size:11px; }
+  .knobs input.set { border-color:var(--accent); background:var(--accent-soft); }
+  .pill { display:inline-block; padding:1px 7px; border-radius:99px; font-size:11.5px; background:var(--soft); color:var(--muted); white-space:nowrap; }
+  .pill.ok { background:var(--ok-soft); color:var(--ok); } .pill.warn { background:var(--warn-soft); color:var(--warn); }
+  .pill.bad { background:var(--bad-soft); color:var(--bad); } .pill.acc { background:var(--accent-soft); color:var(--accent); }
+  .chip { display:inline-block; font-family:var(--mono); font-size:12px; padding:1px 6px; margin:2px 3px 2px 0; border-radius:4px; background:var(--soft); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(118px, 1fr)); gap:8px; margin-bottom:12px; }
+  .stat { background:var(--soft); border-radius:8px; padding:7px 10px; } .stat span { font-size:11.5px; color:var(--muted); display:block; }
+  .stat b { font-size:17px; font-family:var(--mono); font-weight:600; }
+  .verdict { padding:9px 12px; border-radius:8px; margin-bottom:12px; font-weight:600; }
+  .verdict.ok { background:var(--ok-soft); } .verdict.warn { background:var(--warn-soft); }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:5px 7px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:500; font-size:11.5px; white-space:nowrap; background:var(--panel); }
+  td.num, th.num { font-family:var(--mono); font-size:12px; text-align:right; white-space:nowrap; }
+  tr.cand { cursor:pointer; } tr.cand:hover td { background:var(--soft); }
+  tr.dropped td { opacity:.55; } tr.detail td { background:var(--soft); }
+  .bar { display:inline-block; height:7px; border-radius:4px; background:var(--rr); vertical-align:middle; margin-left:5px; }
+  .timeline { margin:6px 0 4px; }
+  .tl-row { display:grid; grid-template-columns:90px minmax(0,1fr) 70px; gap:8px; align-items:center; font-size:12px; margin:3px 0; }
+  .tl-track { position:relative; height:12px; background:var(--soft); border-radius:3px; }
+  .tl-seg { position:absolute; top:0; height:12px; border-radius:3px; }
+  pre { white-space:pre-wrap; word-break:break-word; font-family:var(--mono); font-size:12.5px; background:var(--soft); padding:9px; border-radius:6px; margin:6px 0; max-height:480px; overflow:auto; }
+  .passage { border:1px solid var(--line); border-radius:8px; padding:9px 11px; margin-bottom:8px; }
+  .passage .t { font-weight:600; } .passage .h { color:var(--muted); font-size:12.5px; }
+  .passage p { margin:6px 0 0; white-space:pre-wrap; font-size:13px; }
+  .move { font-family:var(--mono); font-size:12px; font-weight:600; min-width:34px; display:inline-block; }
+  .move.up { color:var(--ok); } .move.down { color:var(--bad); } .move.new { color:var(--accent); }
+  .hist { display:flex; align-items:flex-end; gap:1px; height:46px; margin:6px 0 10px; }
+  .hist div { flex:1; min-width:2px; max-width:14px; background:var(--accent); border-radius:2px 2px 0 0; opacity:.75; }
+  .hist div.over { background:var(--warn); }
+  .empty { color:var(--muted); padding:30px 10px; text-align:center; }
+  #toast { position:fixed; bottom:16px; right:16px; background:#222; color:#fff; padding:9px 13px; border-radius:8px; display:none; max-width:460px; z-index:10; font-size:13px; }
+  .hidden { display:none !important; }
+  kbd { font-family:var(--mono); font-size:11px; border:1px solid var(--line); border-radius:3px; padding:0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>fastRag <span>Playground</span></h1>
+  <nav id="tabs"></nav>
+  <div class="auth">
+    <input id="token" type="password" placeholder="Admin token" style="width:200px">
+    <input id="tenant" placeholder="Tenant (operator token)" style="width:170px">
+    <button class="btn" id="save">Connect</button>
+    <a class="muted" href="/admin" style="font-size:12.5px">Admin page</a>
+  </div>
+</header>
+<main>
+  <div id="gate" class="panel empty">Enter an admin token (and, for the operator token, a tenant slug), then click <b>Connect</b>.</div>
+  <div id="app" class="hidden">
+
+  <!-- Search ------------------------------------------------------------ -->
+  <section data-tab="search" class="split">
+    <div class="panel">
+      <h2>Query</h2>
+      <textarea id="s-query" rows="3" placeholder="Type a question…"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn primary" id="s-run">Run</button>
+        <span class="muted" style="font-size:12px"><kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd></span>
+      </div>
+      <label>Profile</label><select id="s-profile"></select>
+      <label>Collections</label><div class="checks" id="s-cols"></div>
+      <label>Groups (capped by the key and profile)</label><div class="checks" id="s-groups"></div>
+      <label>top_k (empty = profile default)</label><input id="s-topk" type="number" min="1" max="50">
+      <details><summary>Profile overrides</summary>
+        <p class="muted" style="font-size:12px;margin:6px 0 0">Placeholders show the effective value. Filled fields apply to this request only.</p>
+        <div class="knobs" id="s-knobs"></div>
+        <button class="btn" id="s-knobs-reset" style="margin-top:8px">Clear overrides</button>
+      </details>
+      <details><summary>Filters</summary>
+        <label>Document ids (comma separated)</label><input id="s-docids" class="mono">
+        <label>Metadata exact match (JSON)</label><input id="s-meta" class="mono" placeholder='{"project": "..."}'>
+      </details>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" id="s-curl-pg">Copy curl (trace)</button>
+        <button class="btn" id="s-curl-agent">Copy curl (/v1/search)</button>
+      </div>
+    </div>
+    <div id="s-out"><div class="panel empty">Run a query to see every stage of the pipeline: query terms, keyword and vector candidates, fusion, rerank and why each passage was kept or dropped.</div></div>
+  </section>
+
+  <!-- Compare ----------------------------------------------------------- -->
+  <section data-tab="compare" class="hidden">
+    <div class="panel">
+      <h2>A/B comparison</h2>
+      <p class="muted" style="margin:0 0 6px">Runs two configurations over the collections and groups selected on the Search tab. Leave B's query empty to reuse A's.</p>
+      <div class="cols2">
+        <div id="c-a"></div><div id="c-b"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="c-run">Run both</button>
+        <button class="btn" id="c-copy">Copy A → B</button>
+      </div>
+    </div>
+    <div id="c-out"></div>
+  </section>
+
+  <!-- Text -------------------------------------------------------------- -->
+  <section data-tab="text" class="hidden split">
+    <div class="panel">
+      <h2>Text analysis</h2>
+      <p class="muted" style="margin:0 0 8px;font-size:12.5px">Shows how a question or passage is normalized, segmented and indexed, and how the value parsers read it.</p>
+      <textarea id="t-text" rows="6" placeholder="e.g. 2-bedroom apartment in District 7 under 3.5 billion"></textarea>
+      <div class="row" style="margin-top:8px"><button class="btn primary" id="t-run">Analyze</button></div>
+    </div>
+    <div id="t-out"><div class="panel empty">Results appear here.</div></div>
+  </section>
+
+  <!-- Chunks ------------------------------------------------------------ -->
+  <section data-tab="chunks" class="hidden split">
+    <div class="panel">
+      <h2>Chunk preview</h2>
+      <p class="muted" style="margin:0 0 8px;font-size:12.5px">Parses and chunks a file with trial settings. Nothing is stored.</p>
+      <input id="k-file" type="file" accept=".pdf,.docx,.html,.htm,.md,.txt">
+      <label>Start from collection settings</label><select id="k-col"></select>
+      <label>Ingest overrides (JSON)</label>
+      <textarea id="k-ingest" class="code" rows="7" placeholder='{"chunking": {"strategy": "window", "target_tokens": 250, "max_tokens": 400, "overlap_tokens": 40}, "context": {"mode": "header"}}'></textarea>
+      <label class="row" style="color:var(--ink)"><input type="checkbox" id="k-ctx"> Build context headers for the first 10 chunks (calls the LLM in llm mode)</label>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="k-run">Preview</button></div>
+    </div>
+    <div id="k-out"><div class="panel empty">Choose a file to preview.</div></div>
+  </section>
+
+  <!-- Listings ---------------------------------------------------------- -->
+  <section data-tab="listings" class="hidden split">
+    <div class="panel">
+      <h2>Listings query</h2>
+      <p class="muted" style="margin:0 0 4px;font-size:12.5px">Free-form values are parsed the same way as for agents (prices, district names, areas such as "70m2").</p>
+      <div class="knobs" id="l-fields"></div>
+      <label>Sort</label><select id="l-sort"><option value="">default</option><option>price_asc</option><option>price_desc</option><option>area_asc</option><option>area_desc</option><option>price_per_m2_asc</option><option>newest</option></select>
+      <div class="knobs"><div><label>Profile</label><select id="l-profile"></select></div><div><label>Limit</label><input id="l-limit" type="number" value="10" min="1" max="50"></div></div>
+      <div class="row" style="margin-top:10px"><button class="btn primary" id="l-run">Query</button><button class="btn" id="l-clear">Clear</button></div>
+      <label>Lookup by listing codes (comma separated)</label>
+      <div class="row"><input id="l-codes" class="grow mono" style="width:auto"><button class="btn" id="l-lookup">Lookup</button></div>
+    </div>
+    <div id="l-out"><div class="panel empty">Results appear here.</div></div>
+  </section>
+
+  <!-- History ----------------------------------------------------------- -->
+  <section data-tab="history" class="hidden">
+    <div class="panel">
+      <div class="row"><h2 class="grow" style="margin:0">Recent agent calls</h2>
+        <select id="h-fb" style="width:auto"><option value="">all</option><option value="down">thumbs down</option><option value="up">thumbs up</option><option value="any">any feedback</option></select>
+        <button class="btn" id="h-load">Refresh</button></div>
+      <p class="muted" style="font-size:12.5px">Calls through /v1. Search, Compare and Text runs in this playground are not logged; Listings queries go through /v1 and are. Click <b>Replay</b> to open a call in the Search or Listings tab.</p>
+      <div id="h-out" class="scroll"></div>
+    </div>
+  </section>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (v, d = 3) => v === null || v === undefined ? "–" : (typeof v === "number" ? (Number.isInteger(v) ? String(v) : v.toFixed(d)) : esc(v));
+const store = {
+  get(k, area = "session") { try { return (area === "local" ? localStorage : sessionStorage).getItem(k) || ""; } catch { return ""; } },
+  set(k, v, area = "session") { try { (area === "local" ? localStorage : sessionStorage).setItem(k, v); } catch {} },
+};
+function toast(text, bad) { const m = $("#toast"); m.textContent = text; m.style.background = bad ? "#8b1c1c" : "#222"; m.style.display = "block";
+  clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 4500); }
+async function copy(text) { try { await navigator.clipboard.writeText(text); toast("Copied"); } catch { prompt("Copy:", text); } }
+
+async function api(path, opts = {}) {
+  const headers = Object.assign({ Authorization: "Bearer " + store.get("token") }, opts.headers || {});
+  if (store.get("tenant")) headers["X-Tenant"] = store.get("tenant");
+  if (opts.json !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.json); }
+  const r = await fetch(path, Object.assign({}, opts, { headers }));
+  if (r.status === 204) return null;
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    let e = data.error || data.detail || r.statusText;
+    if (data.error === "invalid_request" && data.details) e = data.details.map(d => `${(d.loc || []).join(".")}: ${d.msg}`).join("; ");
+    if (data.error === "invalid_filters" && data.rejected) e = "Rejected filters: " + data.rejected.map(x => `${x.filter}: ${x.reason || x.error || JSON.stringify(x)}`).join("; ");
+    const err = new Error(typeof e === "string" ? e : JSON.stringify(e)); err.status = r.status; err.data = data; throw err;
+  }
+  return data;
+}
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; } }
+const errorPanel = (e) => `<div class="panel bad">${esc(e.message)}${e.data && e.data.trace_id ? `<div class="muted mono" style="font-size:12px">trace ${esc(e.data.trace_id)}</div>` : ""}</div>`;
+
+// --- Tabs and connection ----------------------------------------------------
+const TABS = { search: "Search", compare: "Compare", text: "Text", chunks: "Chunks", listings: "Listings", history: "History" };
+let CFG = null;
+function showTab(name) {
+  if (!TABS[name]) name = "search";
+  $$("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === name));
+  $$("section[data-tab]").forEach(s => s.classList.toggle("hidden", s.dataset.tab !== name));
+  if (location.hash.slice(1) !== name) history.replaceState(null, "", "#" + name);
+  if (name === "history" && CFG && !$("#h-out").dataset.loaded) loadHistory();
+}
+$("#tabs").innerHTML = Object.entries(TABS).map(([k, v]) => `<button data-t="${k}">${v}</button>`).join("");
+$$("#tabs button").forEach(b => b.onclick = () => showTab(b.dataset.t));
+$("#token").value = store.get("token"); $("#tenant").value = store.get("tenant");
+$("#save").onclick = () => { store.set("token", $("#token").value.trim()); store.set("tenant", $("#tenant").value.trim()); connect(); };
+[$("#token"), $("#tenant")].forEach(i => i.onkeydown = e => { if (e.key === "Enter") $("#save").click(); });
+
+async function connect() {
+  if (!store.get("token")) return;
+  try { CFG = await api("/v1/admin/playground/config"); }
+  catch (e) { $("#gate").innerHTML = `<span class="bad">${esc(e.message)}</span>`; $("#gate").classList.remove("hidden"); $("#app").classList.add("hidden"); return; }
+  $("#gate").classList.add("hidden"); $("#app").classList.remove("hidden");
+  buildForms();
+  const p = CFG.providers;
+  toast(`Connected · embedder ${p.embedder} · reranker ${p.reranker || "none"} · segmenter ${p.segmenter}`);
+  showTab(location.hash.slice(1));
+}
+
+// --- Forms ------------------------------------------------------------------
+const docCols = () => CFG.collections.filter(c => c.type === "documents");
+const profileOptions = (sel) => Object.keys(CFG.profiles).map(n => `<option ${n === sel ? "selected" : ""}>${n}</option>`).join("");
+function selectedCols() { return $$("#s-cols input:checked").map(i => i.value); }
+function selectedGroups() { return $$("#s-groups input:checked").map(i => i.value); }
+// The server applies the first selected collection's profile overrides; mirror that for placeholders.
+function effectiveProfile(name) {
+  const sel = selectedCols(), first = docCols().find(c => sel.includes(c.slug));
+  return Object.assign({}, CFG.profiles[name], (first && first.profile_overrides[name]) || {});
+}
+
+function buildForms() {
+  let last = {}; try { last = JSON.parse(store.get("pg.search", "local") || "{}"); } catch {}
+  $("#s-profile").innerHTML = profileOptions(last.profile || "internal_search");
+  $("#l-profile").innerHTML = profileOptions("customer");
+  $("#s-cols").innerHTML = docCols().map(c => `<label title="${esc(c.name)}"><input type="checkbox" value="${esc(c.slug)}" ${c.trial ? "" : "checked"}>${esc(c.slug)}${c.trial ? ` <span class="pill warn">trial</span>` : ""}</label>`).join("") || `<span class="muted">No documents collections.</span>`;
+  $("#s-groups").innerHTML = CFG.groups.map(g => `<label><input type="checkbox" value="${esc(g)}" checked>${esc(g)}</label>`).join("");
+  $("#s-knobs").innerHTML = CFG.tunable.map(k => `<div><label for="kn-${k}">${k}</label><input id="kn-${k}" data-k="${k}" class="mono"></div>`).join("");
+  $("#k-col").innerHTML = `<option value="">deployment defaults</option>` + docCols().map(c => `<option value="${esc(c.slug)}">${esc(c.slug)}</option>`).join("");
+  if (last.query) $("#s-query").value = last.query;
+  refreshKnobs();
+  buildCompare(); buildListings();
+}
+function refreshKnobs() {
+  const eff = effectiveProfile($("#s-profile").value);
+  $$("#s-knobs input").forEach(i => { const v = eff[i.dataset.k]; i.placeholder = Array.isArray(v) ? JSON.stringify(v) : String(v); i.classList.toggle("set", i.value.trim() !== ""); });
+}
+function parseKnob(raw, ref) {
+  raw = raw.trim(); if (raw === "") return undefined;
+  if (Array.isArray(ref)) { try { return JSON.parse(raw); } catch { return raw.split(",").map(s => s.trim()).filter(Boolean); } }
+  const n = Number(raw); return Number.isNaN(n) ? raw : n;
+}
+function knobOverrides() {
+  const eff = effectiveProfile($("#s-profile").value), out = {};
+  $$("#s-knobs input").forEach(i => { const v = parseKnob(i.value, eff[i.dataset.k]); if (v !== undefined) out[i.dataset.k] = v; });
+  return out;
+}
+$("#s-profile").onchange = refreshKnobs;
+$("#s-cols").onchange = refreshKnobs;
+$("#s-knobs").oninput = refreshKnobs;
+$("#s-knobs-reset").onclick = () => { $$("#s-knobs input").forEach(i => i.value = ""); refreshKnobs(); };
+
+function searchBody() {
+  const body = { query: $("#s-query").value.trim(), profile: $("#s-profile").value, collections: selectedCols(), groups: selectedGroups() };
+  const k = $("#s-topk").value; if (k) body.top_k = Number(k);
+  const ids = $("#s-docids").value.split(",").map(s => s.trim()).filter(Boolean), meta = $("#s-meta").value.trim();
+  if (ids.length || meta) { body.filters = {}; if (ids.length) body.filters.document_ids = ids;
+    if (meta) { try { body.filters.metadata = JSON.parse(meta); } catch { throw new Error("Metadata filter is not valid JSON"); } } }
+  const ov = knobOverrides(); if (Object.keys(ov).length) body.overrides = ov;
+  return body;
+}
+function curl(path, body) {
+  const h = [`-H "Authorization: Bearer $FASTRAG_TOKEN"`, `-H 'Content-Type: application/json'`];
+  if (store.get("tenant")) h.splice(1, 0, `-H 'X-Tenant: ${store.get("tenant")}'`);
+  return `curl -s -X POST ${location.origin}${path} \\\n  ${h.join(" \\\n  ")} \\\n  -d '${JSON.stringify(body).replace(/'/g, "'\\''")}'`;
+}
+$("#s-curl-pg").onclick = () => { try { copy(curl("/v1/admin/playground/search", searchBody())); } catch (e) { toast(e.message, true); } };
+$("#s-curl-agent").onclick = () => { try { const b = searchBody(); const had = !!b.overrides; delete b.overrides;
+  copy(curl("/v1/search", b)); if (had) toast("Copied without the overrides: they only work in the playground"); } catch (e) { toast(e.message, true); } };
+
+// --- Search -----------------------------------------------------------------
+async function runSearch() {
+  const body = searchBody();
+  if (!body.query) throw new Error("Type a query first");
+  store.set("pg.search", JSON.stringify({ query: body.query, profile: body.profile }), "local");
+  try { renderSearch(await api("/v1/admin/playground/search", { method: "POST", json: body })); }
+  catch (e) { $("#s-out").innerHTML = errorPanel(e); }
+}
+$("#s-run").onclick = () => busy($("#s-run"), runSearch);
+$("#s-query").onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("#s-run").click(); } };
+
+function statusOf(c) {
+  if (c.kept) return ["returned", "ok"];
+  if (c.passes_threshold) return ["cut by top_k", "warn"];
+  return ["below threshold", "bad"];
+}
+function timeline(t) {
+  const total = t.total_ms || 1;
+  const kw = t.keyword_ms || 0, emb = t.embed_ms || 0, vec = t.vector_ms || 0, rr = t.rerank_ms || 0;
+  const par = Math.max(kw, emb + vec), rest = Math.max(0, total - par - rr);
+  const seg = (start, w, color) => `<div class="tl-seg" style="left:${start / total * 100}%;width:${Math.max(w / total * 100, .5)}%;background:${color}"></div>`;
+  const rows = [
+    ["keyword", seg(0, kw, "var(--kw)"), kw],
+    ["embed+vector", seg(0, emb, "color-mix(in srgb, var(--vec) 45%, transparent)") + seg(emb, vec, "var(--vec)"), emb + vec],
+    ["load+other", seg(par, rest, "var(--muted)"), rest],
+  ];
+  if (t.rerank_ms !== undefined) rows.push(["rerank", seg(par + rest, rr, "var(--rr)"), rr]);
+  return `<div class="timeline">${rows.map(([l, s, v]) => `<div class="tl-row"><span class="muted">${l}</span><div class="tl-track">${s}</div><span class="mono" style="text-align:right">${v.toFixed(1)} ms</span></div>`).join("")}</div>`;
+}
+function renderSearch(r) {
+  const s = r.signals, tr = r.trace || {}, kw = tr.keyword || {}, q = tr.query || {};
+  const terms = (kw.terms || []).slice().sort((a, b) => (a.status === "used" ? 0 : 1) - (b.status === "used" ? 0 : 1) || a.df - b.df);
+  const stPill = { used: "ok", over_budget: "warn", not_in_index: "" };
+  const maxRr = Math.max(1e-9, ...r.candidates.map(c => c.scores.rerank || 0));
+  const kept = r.candidates.filter(c => c.kept).length;
+  $("#s-out").innerHTML = `
+  <div class="panel">
+    <div class="verdict ${s.nothing_relevant ? "warn" : "ok"}">${s.nothing_relevant ? "Nothing relevant" + (s.reason ? ` · ${esc(s.reason)}` : "") : `Relevant evidence · ${r.passages.length} passage(s) returned`}</div>
+    <div class="stats">
+      <div class="stat"><span>top score</span><b>${fmt(s.top_score)}</b></div>
+      <div class="stat"><span>score gap</span><b>${fmt(s.score_gap)}</b></div>
+      <div class="stat"><span>coverage</span><b>${fmt(s.coverage, 2)}</b></div>
+      <div class="stat"><span>documents</span><b>${fmt(s.distinct_documents)}</b></div>
+      <div class="stat"><span>candidates</span><b>${r.candidates.length}</b></div>
+      <div class="stat"><span>total</span><b>${fmt(r.timings_ms.total_ms, 0)} ms</b></div>
+    </div>
+    <div class="row" style="margin-bottom:6px">
+      <span class="pill ${tr.reranker === "ok" ? "ok" : tr.reranker === "disabled" ? "" : "bad"}">reranker: ${esc(tr.reranker || s.reranker)}</span>
+      ${(s.degraded || []).map(d => `<span class="pill bad">${esc(d)}</span>`).join("")}
+      ${q.accentless ? `<span class="pill warn">accentless query</span>` : ""}
+      ${(s.conflicts || []).length ? `<span class="pill warn">${s.conflicts.length} conflict(s)</span>` : ""}
+      ${s.stale_passages ? `<span class="pill warn">${s.stale_passages} stale</span>` : ""}
+      <span class="pill">groups: ${esc(r.groups.join(", ") || "none")}</span>
+      <span class="pill">collections: ${esc(r.collections.join(", ") || "none")}</span>
+      <span class="muted mono" style="margin-left:auto;font-size:11.5px">trace ${esc(r.trace_id)}</span>
+    </div>
+    ${timeline(r.timings_ms)}
+  </div>
+  <div class="panel">
+    <h2>Query → terms</h2>
+    <div><span class="muted" style="font-size:12px">normalized</span> <span class="mono">${esc(q.normalized)}</span></div>
+    <div style="margin-top:4px"><span class="muted" style="font-size:12px">content words</span> ${(q.content_words || []).map(w => `<span class="chip">${esc(w)}</span>`).join("") || "–"}
+      ${(q.gazetteer_codes || []).length ? `<span class="muted" style="font-size:12px;margin-left:8px">places</span> ${q.gazetteer_codes.map(c => `<span class="chip">${esc(c)}</span>`).join("")}` : ""}</div>
+    <details ${terms.length <= 16 ? "open" : ""}><summary>${terms.filter(t => t.status === "used").length} of ${terms.length} keyword terms used · ${fmt(kw.collection_chunks)} chunks · avg length ${fmt(kw.avg_chunk_length, 1)}</summary>
+      <div class="scroll"><table><tr><th>term</th><th>status</th><th class="num">df</th><th class="num">query tf</th><th class="num">BM25 weight</th></tr>
+      ${terms.map(t => `<tr><td class="mono">${esc(t.term)}</td><td><span class="pill ${stPill[t.status] || ""}">${esc(t.status.replace(/_/g, " "))}</span></td><td class="num">${t.df}</td><td class="num">${t.query_freq}</td><td class="num">${fmt(t.weight)}</td></tr>`).join("")}</table></div>
+    </details>
+  </div>
+  <div class="panel">
+    <div class="row"><h2 class="grow" style="margin:0">Candidates · ${kept} returned of ${r.candidates.length}</h2>
+      <label class="row" style="margin:0;color:var(--ink)"><input type="checkbox" id="s-dropped" checked> show dropped</label></div>
+    <p class="muted" style="font-size:12px;margin:4px 0 8px">Final order (reranked, or fused when the reranker is off or down). Keyword list ${(kw.results || []).length} · vector list ${((tr.vector || {}).results || []).length} · sent to rerank ${(tr.fused_order || []).length}. Click a row for the text.</p>
+    <div class="scroll"><table id="s-table">
+      <tr><th class="num">#</th><th>status</th><th class="num">score</th><th class="num">rerank</th><th class="num">cosine</th><th class="num">term match</th><th class="num" style="color:var(--kw)">kw rank</th><th class="num" style="color:var(--kw)">BM25</th><th class="num" style="color:var(--vec)">vec rank</th><th class="num">fused</th><th>source</th></tr>
+      ${r.candidates.map((c, i) => { const [st, cls] = statusOf(c), sc = c.scores;
+        return `<tr class="cand ${c.kept ? "" : "dropped"}" data-i="${i}"><td class="num">${c.candidate_rank}</td>
+          <td><span class="pill ${cls}">${st}</span>${c.relevant ? "" : ` <span class="pill" title="below the relevance threshold">weak</span>`}${c.stale ? ` <span class="pill warn">stale</span>` : ""}${c.flags.map(f => ` <span class="pill bad">${esc(f)}</span>`).join("")}</td>
+          <td class="num">${fmt(c.score)}</td>
+          <td class="num">${fmt(sc.rerank)}${sc.rerank !== null ? `<span class="bar" style="width:${Math.round((sc.rerank / maxRr) * 40)}px"></span>` : ""}</td>
+          <td class="num">${fmt(sc.similarity)}</td><td class="num">${fmt(sc.term_match, 2)}</td>
+          <td class="num">${fmt(sc.keyword_rank)}</td><td class="num">${fmt(c.keyword_score, 2)}</td><td class="num">${fmt(sc.vector_rank)}</td><td class="num">${fmt(sc.fused, 4)}</td>
+          <td><b>${esc(c.source.title)}</b> <span class="muted">${esc(c.heading || "")}</span><div class="muted mono" style="font-size:11px">${esc(c.id)} · ${esc(c.source.collection)}${c.source.page_start ? ` · p.${c.source.page_start}` : ""}</div></td></tr>`; }).join("") || `<tr><td colspan="11" class="empty">No candidates.</td></tr>`}
+    </table></div>
+  </div>
+  <div class="panel"><details><summary>Effective profile</summary><pre>${esc(JSON.stringify(tr.profile, null, 2))}</pre></details>
+    <details><summary>Raw response</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details></div>`;
+  $("#s-dropped").onchange = e => $$("#s-table tr.dropped").forEach(row => {
+    row.classList.toggle("hidden", !e.target.checked);
+    const nx = row.nextElementSibling; if (nx && nx.classList.contains("detail")) nx.classList.toggle("hidden", !e.target.checked);
+  });
+  $$("#s-table tr.cand").forEach(row => row.onclick = () => {
+    const nx = row.nextElementSibling;
+    if (nx && nx.classList.contains("detail")) { nx.remove(); return; }
+    const c = r.candidates[Number(row.dataset.i)], src = c.source;
+    const d = document.createElement("tr"); d.className = "detail";
+    d.innerHTML = `<td colspan="11">${c.context ? `<div class="muted" style="font-size:12px">context</div><pre>${esc(c.context)}</pre>` : ""}
+      <pre>${esc(c.text)}</pre><div class="muted mono" style="font-size:11.5px">document ${esc(src.document_id)} · v${src.version} · ${esc(src.external_id)}${src.uri ? ` · ${esc(src.uri)}` : ""} · age ${fmt(c.age_days)} d</div></td>`;
+    row.after(d);
+  });
+}
+
+// --- Compare ----------------------------------------------------------------
+function buildCompare() {
+  for (const side of ["a", "b"]) {
+    $(`#c-${side}`).innerHTML = `<h3>Config ${side.toUpperCase()}</h3>
+      <label>Query</label><textarea id="c-${side}-q" rows="2" placeholder="${side === "b" ? "same as A" : ""}"></textarea>
+      <div class="knobs"><div><label>Profile</label><select id="c-${side}-p">${profileOptions("internal_search")}</select></div>
+      <div><label>top_k</label><input id="c-${side}-k" type="number" min="1" max="50" placeholder="profile default"></div></div>
+      <label>Profile overrides (JSON)</label><textarea id="c-${side}-o" class="code" rows="3" placeholder='{"rrf_k": 20, "min_score": 0.1}'></textarea>`;
+  }
+}
+$("#c-copy").onclick = () => { for (const f of ["q", "p", "k", "o"]) $(`#c-b-${f}`).value = $(`#c-a-${f}`).value; };
+function compareBody(side) {
+  const q = $(`#c-${side}-q`).value.trim() || $("#c-a-q").value.trim();
+  const body = { query: q, profile: $(`#c-${side}-p`).value, collections: selectedCols(), groups: selectedGroups() };
+  const k = $(`#c-${side}-k`).value; if (k) body.top_k = Number(k);
+  const o = $(`#c-${side}-o`).value.trim();
+  if (o) { try { body.overrides = JSON.parse(o); } catch { throw new Error(`Overrides for ${side.toUpperCase()} are not valid JSON`); } }
+  return body;
+}
+$("#c-run").onclick = () => busy($("#c-run"), async () => {
+  const a = compareBody("a"), b = compareBody("b");
+  if (!a.query) throw new Error("Type a query for A");
+  let ra, rb;
+  try { [ra, rb] = await Promise.all([api("/v1/admin/playground/search", { method: "POST", json: a }), api("/v1/admin/playground/search", { method: "POST", json: b })]); }
+  catch (e) { $("#c-out").innerHTML = errorPanel(e); return; }
+  const ida = ra.passages.map(p => p.id), idb = rb.passages.map(p => p.id);
+  const inter = ida.filter(x => idb.includes(x)).length, union = new Set([...ida, ...idb]).size;
+  const top1 = ida.length > 0 && ida[0] === idb[0];
+  const side = (r, other, label) => {
+    const pos = Object.fromEntries(other.map((id, i) => [id, i]));
+    return `<div class="panel"><h2>${label} · ${r.passages.length} returned · ${fmt(r.timings_ms.total_ms, 0)} ms</h2>
+      <div class="row" style="margin-bottom:8px"><span class="pill ${r.signals.nothing_relevant ? "warn" : "ok"}">${r.signals.nothing_relevant ? "nothing relevant" : "relevant"}</span>
+      <span class="pill">top ${fmt(r.signals.top_score)}</span><span class="pill">gap ${fmt(r.signals.score_gap)}</span><span class="pill">coverage ${fmt(r.signals.coverage, 2)}</span></div>
+      ${r.passages.map((p, i) => { const j = pos[p.id]; const mv = j === undefined ? `<span class="move new">only</span>` : j === i ? `<span class="move muted">=</span>` : `<span class="move ${j > i ? "up" : "down"}">${j > i ? "▲" : "▼"}${Math.abs(j - i)}</span>`;
+        return `<div class="passage"><div class="row"><span class="mono muted">${i + 1}</span>${mv}<span class="t grow">${esc(p.source.title)}</span><span class="pill acc">${fmt(p.score)}</span></div>
+        <div class="h">${esc(p.heading || "")} <span class="mono">${esc(p.id)}</span></div><p>${esc(p.text.length > 360 ? p.text.slice(0, 360) + "…" : p.text)}</p></div>`; }).join("") || `<div class="empty">No passages.</div>`}</div>`;
+  };
+  $("#c-out").innerHTML = `<div class="panel"><div class="stats" style="margin:0">
+      <div class="stat"><span>overlap</span><b>${inter}/${Math.max(ida.length, idb.length)}</b></div>
+      <div class="stat"><span>Jaccard</span><b>${union ? (inter / union).toFixed(2) : "–"}</b></div>
+      <div class="stat"><span>same top-1</span><b class="${top1 ? "ok" : "warn"}">${top1 ? "yes" : "no"}</b></div>
+      <div class="stat"><span>Δ latency (B−A)</span><b>${(rb.timings_ms.total_ms - ra.timings_ms.total_ms).toFixed(0)} ms</b></div></div>
+      <p class="muted" style="font-size:12px;margin:8px 0 0">Arrows compare a passage's rank here with its rank in the other configuration (▲ = ranked higher here).</p></div>
+    <div class="cols2">${side(ra, idb, "A")}${side(rb, ida, "B")}</div>`;
+});
+
+// --- Text -------------------------------------------------------------------
+$("#t-run").onclick = () => busy($("#t-run"), async () => {
+  const text = $("#t-text").value; if (!text.trim()) throw new Error("Type some text");
+  let r; try { r = await api("/v1/admin/playground/analyze", { method: "POST", json: { text, collections: selectedCols() } }); }
+  catch (e) { $("#t-out").innerHTML = errorPanel(e); return; }
+  const vals = Object.entries(r.values).map(([k, v]) => `<tr><td class="mono">${k}</td><td>${v.error ? `<span class="muted">${esc(v.error)}</span>` : `<b class="mono">${esc(typeof v.value === "number" ? v.value.toLocaleString("en-US") : v.value)}</b> ${Object.entries(v).filter(([kk]) => kk !== "value").map(([kk, vv]) => `<span class="pill">${kk}: ${esc(vv)}</span>`).join(" ")}`}</td></tr>`).join("");
+  $("#t-out").innerHTML = `<div class="panel">
+      <div class="row" style="margin-bottom:8px"><span class="pill">segmenter: ${esc(r.segmenter)}</span><span class="pill ${r.encoding.converted ? "warn" : ""}">encoding: ${esc(r.encoding.detected)}${r.encoding.converted ? " (converted)" : ""}</span>
+        ${r.accentless ? `<span class="pill warn">accentless</span>` : ""}${r.changed_by_normalization ? `<span class="pill acc">changed by normalization</span>` : ""}</div>
+      <h3>Normalized (query)</h3><pre>${esc(r.query_normalized)}</pre>
+      ${r.ingest_normalized !== r.query_normalized ? `<h3>Normalized (ingest)</h3><pre>${esc(r.ingest_normalized)}</pre>` : ""}
+      <h3>Segments</h3><div>${r.segments.map(w => `<span class="chip">${esc(w)}</span>`).join("")}</div>
+      <h3>Content words (for coverage and term match)</h3><div>${r.content_words.map(w => `<span class="chip">${esc(w)}</span>`).join("") || "–"}</div>
+      ${r.gazetteer_codes.length ? `<h3>Places found</h3><div>${r.gazetteer_codes.map(w => `<span class="chip">${esc(w)}</span>`).join("")}</div>` : ""}
+    </div>
+    <div class="panel"><h2>Index terms · ${r.terms.length} terms · length ${r.term_length}</h2>
+      <p class="muted" style="font-size:12px;margin:0 0 6px">Document frequency in ${esc(r.collections.join(", ") || "no collection")} (${r.collection_chunks} chunks). Rarest first; df 0 means the term matches nothing.</p>
+      <div class="scroll"><table><tr><th>term</th><th class="num">tf</th><th class="num">df</th></tr>
+      ${r.terms.map(t => `<tr><td class="mono">${esc(t.term)}</td><td class="num">${t.freq}</td><td class="num ${t.df ? "" : "muted"}">${t.df}</td></tr>`).join("")}</table></div></div>
+    <div class="panel"><h2>Value parsers (listings filters and sheet cells)</h2><table>${vals}</table></div>`;
+});
+$("#t-text").onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("#t-run").click(); } };
+
+// --- Chunks -----------------------------------------------------------------
+$("#k-run").onclick = () => busy($("#k-run"), async () => {
+  const f = $("#k-file").files[0]; if (!f) throw new Error("Choose a file");
+  const fd = new FormData(); fd.append("file", f);
+  if ($("#k-col").value) fd.append("collection", $("#k-col").value);
+  if ($("#k-ingest").value.trim()) fd.append("ingest", $("#k-ingest").value);
+  fd.append("with_context", $("#k-ctx").checked ? "true" : "false");
+  let r; try { r = await api("/v1/admin/playground/chunk-preview", { method: "POST", body: fd }); }
+  catch (e) { $("#k-out").innerHTML = errorPanel(e); return; }
+  const st = r.stats, eff = r.settings, mx = Math.max(1, ...r.chunks.map(c => c.tokens));
+  $("#k-out").innerHTML = `<div class="panel"><h2>${esc(r.title)} <span class="muted">· ${esc(r.file)}</span></h2>
+      <div class="stats"><div class="stat"><span>chunks</span><b>${st.chunks}</b></div><div class="stat"><span>tokens min</span><b>${st.tokens_min}</b></div>
+      <div class="stat"><span>tokens avg</span><b>${st.tokens_avg}</b></div><div class="stat"><span>tokens max</span><b>${st.tokens_max}</b></div>
+      ${(st.scanned_pages || []).length ? `<div class="stat" title="pages ${esc(st.scanned_pages.join(", "))}"><span>scanned pages (no OCR in preview)</span><b class="warn">${st.scanned_pages.length}</b></div>` : ""}</div>
+      <div class="row">${["parser", "strategy", "target_tokens", "max_tokens", "overlap_tokens", "context_mode", "llm_name", "tokenizer"].filter(k => eff[k] !== null && eff[k] !== undefined).map(k => `<span class="pill">${k}: ${esc(eff[k])}</span>`).join("")}<span class="pill mono">fingerprint ${esc(eff.fingerprint)}</span></div>
+      ${[...(r.warnings || []), ...(eff.warnings || [])].map(w => `<div class="warn" style="margin-top:6px">⚠ ${esc(w)}</div>`).join("")}
+      <h3>Tokens per chunk</h3><div class="hist">${r.chunks.map(c => `<div class="${c.tokens > eff.max_tokens ? "over" : ""}" style="height:${Math.max(4, c.tokens / mx * 100)}%" title="#${c.ordinal}: ${c.tokens} tokens"></div>`).join("")}</div></div>
+    ${r.chunks.map(c => `<div class="panel" style="padding:10px 12px"><div class="row"><span class="mono muted">#${c.ordinal}</span><b class="grow">${esc(c.heading || "")}</b>
+      ${c.pages ? `<span class="pill">p.${c.pages[0]}–${c.pages[1]}</span>` : ""}<span class="pill ${c.tokens > eff.max_tokens ? "bad" : ""}">${c.tokens} tok</span></div>
+      ${c.context ? `<div class="muted" style="font-size:12px;margin-top:6px">context</div><pre>${esc(c.context)}</pre>` : ""}<pre>${esc(c.text)}</pre></div>`).join("")}`;
+});
+
+// --- Listings ---------------------------------------------------------------
+const LFIELDS = ["price_min", "price_max", "area_min", "area_max", "price_per_m2_min", "price_per_m2_max", "bedrooms", "bedrooms_min",
+  "bedrooms_max", "bathrooms_min", "district", "city", "ward", "project", "property_type", "status", "direction", "keywords"];
+function buildListings() { $("#l-fields").innerHTML = LFIELDS.map(f => `<div><label>${f}</label><input data-f="${f}"></div>`).join(""); }
+$("#l-clear").onclick = () => $$("#l-fields input").forEach(i => i.value = "");
+function renderListings(r) {
+  const cols = []; r.items.forEach(it => Object.keys(it).forEach(k => { if (!cols.includes(k) && k !== "attributes") cols.push(k); }));
+  const hasAttr = r.items.some(i => i.attributes);
+  const cell = v => v === null || v === undefined ? `<span class="muted">–</span>` : typeof v === "number" ? v.toLocaleString("en-US") : typeof v === "object" ? `<span class="mono">${esc(JSON.stringify(v))}</span>` : esc(v);
+  $("#l-out").innerHTML = `<div class="panel"><div class="stats"><div class="stat"><span>total</span><b>${r.total}</b></div><div class="stat"><span>shown</span><b>${r.items.length}</b></div>
+      <div class="stat"><span>as of</span><b style="font-size:13px">${esc((r.as_of || "–").slice(0, 19).replace("T", " "))}</b></div></div>
+      <div class="row"><span class="muted" style="font-size:12px">applied filters</span>${Object.entries(r.applied_filters || {}).map(([k, v]) => `<span class="chip">${esc(k)} = ${esc(JSON.stringify(v))}</span>`).join("") || `<span class="muted">none</span>`}
+      <span class="pill">groups: ${esc(r.groups.join(", "))}</span></div></div>
+    <div class="panel scroll"><table><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}${hasAttr ? "<th>attributes</th>" : ""}</tr>
+      ${r.items.map(it => `<tr>${cols.map(c => `<td>${cell(it[c])}</td>`).join("")}${hasAttr ? `<td class="mono" style="font-size:11.5px">${esc(JSON.stringify(it.attributes || {}))}</td>` : ""}</tr>`).join("") || `<tr><td class="empty">No listings match.</td></tr>`}</table></div>
+    <div class="panel"><details><summary>Raw response</summary><pre>${esc(JSON.stringify(r, null, 2))}</pre></details></div>`;
+}
+function listingFilters() {
+  const f = {};
+  // Prices stay strings so the server's parser decides (bare small numbers are ambiguous there on purpose).
+  $$("#l-fields input").forEach(i => { const v = i.value.trim(); if (!v) return;
+    f[i.dataset.f] = /^\d+(\.\d+)?$/.test(v) && !i.dataset.f.startsWith("price") ? Number(v) : v; });
+  return f;
+}
+$("#l-run").onclick = () => busy($("#l-run"), async () => {
+  const body = { profile: $("#l-profile").value, filters: listingFilters(), limit: Number($("#l-limit").value || 10) };
+  if ($("#l-sort").value) body.sort = $("#l-sort").value;
+  try { renderListings(await api("/v1/listings/query", { method: "POST", json: body })); } catch (e) { $("#l-out").innerHTML = errorPanel(e); }
+});
+$("#l-lookup").onclick = () => busy($("#l-lookup"), async () => {
+  const codes = $("#l-codes").value.split(",").map(s => s.trim()).filter(Boolean); if (!codes.length) throw new Error("Enter listing codes");
+  try { renderListings(await api("/v1/listings/lookup", { method: "POST", json: { profile: $("#l-profile").value, codes } })); } catch (e) { $("#l-out").innerHTML = errorPanel(e); }
+});
+
+// --- History ----------------------------------------------------------------
+let HIST = [];
+async function loadHistory() {
+  const fb = $("#h-fb").value;
+  try { HIST = await api("/v1/admin/search-logs?limit=200" + (fb ? "&feedback=" + fb : "")); }
+  catch (e) { $("#h-out").innerHTML = `<div class="bad">${esc(e.message)}</div>`; return; }
+  $("#h-out").dataset.loaded = "1";
+  const compact = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== null && v !== undefined && !(Array.isArray(v) && !v.length)));
+  const what = r => r.request.query ? esc(r.request.query) : `<span class="mono" style="font-size:12px">${esc(JSON.stringify(compact(r.request.filters || { codes: r.request.codes, ids: r.request.ids })))}</span>`;
+  $("#h-out").innerHTML = HIST.length ? `<table><tr><th>time</th><th>endpoint</th><th>profile</th><th>request</th><th class="num">results</th><th>signal</th><th class="num">ms</th><th>feedback</th><th></th></tr>
+    ${HIST.map((r, i) => `<tr><td class="muted mono" style="font-size:12px;white-space:nowrap">${esc(r.created_at.slice(0, 19).replace("T", " "))}</td><td>${esc(r.endpoint)}</td><td>${esc(r.profile)}</td><td>${what(r)}</td>
+      <td class="num">${r.result_ids.length}</td><td>${r.signals && "nothing_relevant" in r.signals ? `<span class="pill ${r.signals.nothing_relevant ? "warn" : "ok"}">${r.signals.nothing_relevant ? "nothing relevant" : "relevant"}</span>` : ""}</td>
+      <td class="num">${r.latency_ms}</td><td>${r.feedback ? `<span class="pill ${r.feedback.rating === "down" ? "bad" : "ok"}">${r.feedback.rating === "down" ? "thumbs down" : "thumbs up"}${r.feedback.handed_off ? " · hand-off" : ""}</span> <span class="muted" style="font-size:12px">${esc(r.feedback.comment || "")}</span>` : ""}</td>
+      <td><button class="btn" data-replay="${i}">Replay</button></td></tr>`).join("")}</table>` : `<div class="empty">No calls logged yet${fb ? " with this feedback" : ""}.</div>`;
+  $$("[data-replay]").forEach(b => b.onclick = () => replay(HIST[Number(b.dataset.replay)]));
+}
+$("#h-load").onclick = loadHistory; $("#h-fb").onchange = loadHistory;
+function replay(r) {
+  const req = r.request;
+  if (r.endpoint === "search") {
+    $("#s-query").value = req.query; $("#s-profile").value = req.profile || "customer";
+    if (req.collections && req.collections.length) $$("#s-cols input").forEach(i => i.checked = req.collections.includes(i.value));
+    $$("#s-groups input").forEach(i => i.checked = !req.groups || req.groups.includes(i.value));
+    $("#s-topk").value = req.top_k || ""; refreshKnobs(); showTab("search"); $("#s-run").click();
+  } else {
+    $$("#l-fields input").forEach(i => { const v = (req.filters || {})[i.dataset.f]; i.value = v === undefined || v === null ? "" : Array.isArray(v) ? v.join(", ") : v; });
+    $("#l-profile").value = req.profile || "customer"; $("#l-codes").value = (req.codes || []).join(", ");
+    showTab("listings"); (r.endpoint === "listings_lookup" && req.codes ? $("#l-lookup") : $("#l-run")).click();
+  }
+}
+
+window.addEventListener("hashchange", () => CFG && showTab(location.hash.slice(1)));
+connect();
+</script>
+</body>
+</html>

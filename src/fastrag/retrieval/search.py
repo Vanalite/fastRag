@@ -47,6 +47,9 @@ class SearchRequest:
     top_k: int | None = None
     document_ids: list[uuid.UUID] | None = None
     metadata: dict[str, str] | None = None
+    # Record every stage (terms, both candidate lists, dropped passages) in
+    # SearchResult.trace. For the developer playground; off for agents.
+    trace: bool = False
 
 
 @dataclass
@@ -91,6 +94,9 @@ class SearchResult:
     passages: list[Passage]
     signals: dict[str, Any]
     timings_ms: dict[str, float] = field(default_factory=dict)
+    trace: dict[str, Any] | None = None
+    # With trace: every reranked candidate, kept or not, in final order.
+    candidates: list[Passage] | None = None
 
 
 def _filters(req: SearchRequest, alias: str = "c") -> tuple[str, dict[str, Any]]:
@@ -164,10 +170,30 @@ def select_terms(
 
 
 async def keyword_search(
-    session: AsyncSession, req: SearchRequest, qterms: dict[str, int], limit: int
+    session: AsyncSession,
+    req: SearchRequest,
+    qterms: dict[str, int],
+    limit: int,
+    trace: dict[str, Any] | None = None,
 ) -> list[tuple[int, float]]:
     dfs, n, avgdl = await _term_stats(session, req, list(qterms))
     terms, weights, _ = select_terms(qterms, dfs, n, req.profile.keyword_postings_budget, req.profile.accentless_weight)
+    if trace is not None:
+        weight = dict(zip(terms, weights, strict=True))
+        trace.update(
+            collection_chunks=n,
+            avg_chunk_length=round(avgdl, 1),
+            terms=[
+                {
+                    "term": t,
+                    "query_freq": f,
+                    "df": dfs.get(t, 0),
+                    "weight": round(weight[t], 4) if t in weight else None,
+                    "status": "used" if t in weight else ("not_in_index" if t not in dfs else "over_budget"),
+                }
+                for t, f in qterms.items()
+            ],
+        )
     if not terms:
         return []
     where, params = _filters(req)
@@ -280,13 +306,29 @@ async def search(
         codes = services.gazetteer.find_in_text(w.replace("_", " "))
         words.append("@" + codes[0] if codes else w)
 
+    trace: dict[str, Any] | None = None
+    kw_trace: dict[str, Any] | None = None
+    if req.trace:
+        kw_trace = {}
+        trace = {
+            "query": {
+                "normalized": q,
+                "content_words": words,
+                "gazetteer_codes": aliases,
+                "accentless": is_accentless(q),
+            },
+            "keyword": kw_trace,
+            "profile": prof.model_dump(),
+            "groups": req.groups,
+        }
+
     if not req.groups or not req.collection_ids:
-        return SearchResult([], _empty_signals("no_access" if not req.groups else "no_collections"), timings)
+        return SearchResult([], _empty_signals("no_access" if not req.groups else "no_collections"), timings, trace, [])
 
     async def run_keyword() -> list[tuple[int, float]]:
         t = time.perf_counter()
         async with sessionmaker() as s:
-            out = await keyword_search(s, req, qterms, prof.keyword_candidates)
+            out = await keyword_search(s, req, qterms, prof.keyword_candidates, kw_trace)
         timings["keyword_ms"] = round((time.perf_counter() - t) * 1000, 1)
         return out
 
@@ -375,6 +417,22 @@ async def search(
     timings["total_ms"] = round((time.perf_counter() - t0) * 1000, 1)
     signals = _signals(words, passages, prof, reranker_state, any(relevant(p) for p in passages), degraded)
     signals["accentless_query"] = accentless
+    if trace is not None:
+        kept_ids = {p.chunk_id for p in passages}
+        trace["keyword"]["results"] = [[cid, round(sc, 4)] for cid, sc in kw_res]
+        trace["vector"] = {"results": [[cid, round(sim, 4)] for cid, sim in vec_res]}
+        trace["fused_order"] = order
+        trace["reranker"] = reranker_state
+        trace["top_k"] = top_k
+        trace["decisions"] = {
+            p.chunk_id: {
+                "kept": p.chunk_id in kept_ids,
+                "passes_threshold": keep(p),
+                "relevant": relevant(p),
+            }
+            for p in candidates
+        }
+        return SearchResult(passages, signals, timings, trace, candidates)
     return SearchResult(passages, signals, timings)
 
 

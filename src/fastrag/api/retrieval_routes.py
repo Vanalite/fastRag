@@ -26,7 +26,8 @@ from fastrag.api.schemas import SearchRequest as SearchBody
 from fastrag.db.engine import get_sessionmaker, session_scope
 from fastrag.db.models import SearchLog
 from fastrag.retrieval import listings as L
-from fastrag.retrieval.search import SearchRequest, search
+from fastrag.retrieval.profiles import Profile
+from fastrag.retrieval.search import Passage, SearchRequest, search
 from fastrag.retrieval.signals import staleness_days
 from fastrag.services import Services
 
@@ -54,6 +55,41 @@ def _uuids(values: list[str] | None, what: str) -> list[uuid.UUID] | None:
         return [uuid.UUID(v) for v in values]
     except ValueError as exc:
         raise HTTPException(422, f"invalid {what}") from exc
+
+
+def passage_out(p: Passage, slug_by_id: dict[uuid.UUID, str], profile: Profile) -> PassageOut:
+    """The agent-facing shape of one passage (schema D3)."""
+    age = staleness_days(p.modified_at or p.ingested_at)
+    return PassageOut(
+        id=f"chunk:{p.chunk_id}",
+        text=p.text,
+        context=p.context,
+        heading=p.heading,
+        score=p.score,
+        scores=PassageScores(
+            rerank=p.rerank_score,
+            similarity=round(p.similarity, 4) if p.similarity is not None else None,
+            keyword_rank=p.keyword_rank,
+            vector_rank=p.vector_rank,
+            fused=round(p.fused_score, 5),
+            term_match=p.term_match,
+        ),
+        source=PassageSource(
+            document_id=str(p.document_id),
+            collection=slug_by_id.get(p.collection_id, ""),
+            title=p.title,
+            uri=p.uri,
+            external_id=p.external_id,
+            version=p.version,
+            page_start=p.page_start,
+            page_end=p.page_end,
+            modified_at=p.modified_at.isoformat() if p.modified_at else None,
+            ingested_at=p.ingested_at.isoformat() if p.ingested_at else None,
+        ),
+        flags=p.flags,
+        age_days=age,
+        stale=age is not None and age > profile.staleness_days,
+    )
 
 
 @router.post("/search", response_model=SearchResponse, response_model_exclude_none=False)
@@ -85,41 +121,7 @@ async def search_documents(
         metadata=body.filters.metadata if body.filters else None,
     )
     result = await search(get_sessionmaker(), services, req)
-    passages = []
-    for p in result.passages:
-        age = staleness_days(p.modified_at or p.ingested_at)
-        passages.append(
-            PassageOut(
-                id=f"chunk:{p.chunk_id}",
-                text=p.text,
-                context=p.context,
-                heading=p.heading,
-                score=p.score,
-                scores=PassageScores(
-                    rerank=p.rerank_score,
-                    similarity=round(p.similarity, 4) if p.similarity is not None else None,
-                    keyword_rank=p.keyword_rank,
-                    vector_rank=p.vector_rank,
-                    fused=round(p.fused_score, 5),
-                    term_match=p.term_match,
-                ),
-                source=PassageSource(
-                    document_id=str(p.document_id),
-                    collection=slug_by_id.get(p.collection_id, ""),
-                    title=p.title,
-                    uri=p.uri,
-                    external_id=p.external_id,
-                    version=p.version,
-                    page_start=p.page_start,
-                    page_end=p.page_end,
-                    modified_at=p.modified_at.isoformat() if p.modified_at else None,
-                    ingested_at=p.ingested_at.isoformat() if p.ingested_at else None,
-                ),
-                flags=p.flags,
-                age_days=age,
-                stale=age is not None and age > profile.staleness_days,
-            )
-        )
+    passages = [passage_out(p, slug_by_id, profile) for p in result.passages]
     latency = int((time.perf_counter() - t0) * 1000)
     metrics.observe_search("search", body.profile, result.signals, result.timings_ms)
     if services.settings.search_log_enabled:

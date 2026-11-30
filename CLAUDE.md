@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 v0.1 is implemented: the HTTP API, the ingestion worker, the document and listings paths, connectors, the quality-check runner, Docker Compose and CI. It has not yet been run against the pilot's real documents and questions (D4), and Q12 is still awaiting an answer. Keep the **Commands** and **Architecture** sections below in step with the code.
 
+**`STATUS.md` is the one-page status and next item.** Read it first when picking up work. Run the `project-status` skill (`/project-status`) to refresh it after landing a feature or fix, when a design-log next action or blocker changes, and before ending a session that changed the project's state.
+
 ## Project goal
 
 fastRag is meant to be a production-ready Retrieval-Augmented Generation (RAG) service for small and medium-sized businesses. It should be easy to install, run, and attach to an AI agent platform. Two main use cases drive the design:
@@ -44,7 +46,7 @@ uv run pytest tests/test_values.py::test_parse_price     # single test
 uv run ruff check src tests && uv run ruff format src tests
 uv run mypy
 uv run fastrag migrate                         # apply Alembic migrations (src/fastrag/db/migrations)
-uv run fastrag serve                           # API on :8000
+uv run fastrag serve                           # API on :8000; developer playground at /playground
 uv run fastrag worker                          # ingestion worker + sync scheduler
 uv run fastrag bootstrap pilot                 # tenant, two collections, upload sources, three keys
 uv run fastrag ingest-settings <tenant> <collection> [--set JSON]   # per-collection parser/chunking/context (D25)
@@ -77,6 +79,6 @@ The flow is: connectors/upload → `documents` row and stored file → worker jo
 - `worker/`: Postgres job queue (`FOR UPDATE SKIP LOCKED`, at most one queued job per dedupe key) plus a scheduler for `sources.sync_interval_minutes`.
 - `api/`: `retrieval_routes.py` (agent-facing, versioned schema in `schemas.py`), `admin_routes.py`, `auth.py` (hashed `fr_` tokens plus the operator `FASTRAG_ADMIN_TOKEN` with the `X-Tenant` header). `mcp_server.py` wraps the HTTP API as MCP tools. `integrations/dsh-tools/` is the zero-dependency JS package that registers the same tools in DeepSeek Harness, built with the host's own `defineTool` (D24). Keep the tool names, descriptions and request fields in step across MCP, `GET /v1/tools` and this package.
 - `providers/reranker.py`: every reranker is wrapped in `CalibratedReranker` (Platt scaling, D21), so profile thresholds share one scale. `eval/calibrate.py` fits the parameters.
-- `api/static/admin.html`: the staff admin page served at `/admin`, which calls the admin API. `metrics.py`: Prometheus metrics (API `/metrics`, worker `--metrics-port`).
+- `api/static/admin.html`: the staff admin page served at `/admin`, which calls the admin API. `api/static/playground.html` + `api/playground_routes.py`: the developer playground at `/playground` (admin keys only, writes nothing, not in the search log). `SearchRequest(trace=True)` makes `search()` record every stage (term status, both candidate lists, kept or dropped per candidate), and the playground accepts per-request profile overrides except `max_groups`. `metrics.py`: Prometheus metrics (API `/metrics`, worker `--metrics-port`).
 - Performance rules (D22): never add a GIN index on `chunks.groups` (it makes the planner skip HNSW), keep JIT off, and measure with `scripts/bench_search.py` before and after query changes.
 - `services.py`: providers (embedder, reranker, LLM, OCR, storage) built once and injected. Tests swap in `HashEmbedder` and a fake reranker (`tests/conftest.py`).
